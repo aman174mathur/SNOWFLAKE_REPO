@@ -1,0 +1,106 @@
+STREAMS_AND_VIEW_
+
+use copiyed_db;
+
+
+CREATE OR REPLACE TABLE test_stream (
+    id INT PRIMARY KEY,
+    name VARCHAR(50)
+);
+
+INSERT INTO test_stream (id, name)
+SELECT seq4() + 1, 'Name_' || (seq4() + 1)
+FROM table(generator(rowcount => 100));
+
+select * from test_stream;
+
+-- sample rows fraction 10% based
+SELECT *
+FROM test_stream
+SAMPLE (10);
+
+-- sample exact 50 rows 
+select * from test_stream sample( 50 rows);
+
+-- block sampling 
+SELECT *
+FROM test_stream
+SAMPLE BLOCK (5);
+
+
+-- STREAMS 
+-- COMBINE STREAMS :
+-- creating a source table:
+create or replace table source_table(
+id int ,
+name string
+);
+
+-- creating a target_table
+create or replace table target_table(
+id int ,
+name string
+);
+
+-- creating a stream 
+CREATE OR REPLACE STREAM source_stream ON TABLE source_table;
+
+-- making some changes
+INSERT INTO source_table VALUES (1, 'Aman'), (2, 'Ravi');
+UPDATE source_table SET name = 'Aman Updated' WHERE id = 1;
+DELETE FROM source_table WHERE id = 2;
+
+-- merging 
+MERGE INTO target_table tgt
+USING source_stream str
+ON tgt.id = str.id
+WHEN MATCHED AND str.metadata$action = 'DELETE' THEN DELETE
+WHEN MATCHED AND str.metadata$action = 'UPDATE' THEN 
+    UPDATE SET tgt.name = str.name
+WHEN NOT MATCHED AND str.metadata$action = 'INSERT' THEN
+    INSERT (id, name) VALUES (str.id, str.name);
+
+-- 
+SHOW STREAMS;
+
+-- NON-MATERIALISED VIEWS AND MATERIALISED VIEWS
+CREATE OR REPLACE TABLE sales (
+    sale_id INT,
+    customer_id INT,
+    product_id INT,
+    sale_date DATE,
+    amount NUMBER(10,2)
+);
+
+INSERT INTO sales (sale_id, customer_id, product_id, sale_date, amount) VALUES
+(1, 101, 501, '2025-08-01', 250.00),
+(2, 102, 502, '2025-08-02', 100.50),
+(3, 101, 503, '2025-08-03', 75.25),
+(4, 103, 501, '2025-08-03', 180.00),
+(5, 104, 504, '2025-08-04', 325.75),
+(6, 105, 505, '2025-08-05', 90.00),
+(7, 102, 501, '2025-08-05', 210.40),
+(8, 101, 502, '2025-08-06', 150.60),
+(9, 103, 504, '2025-08-06', 400.00),
+(10, 106, 503, '2025-08-07', 130.00);
+
+
+-- Creates a simple view
+CREATE OR REPLACE VIEW sales_view AS
+SELECT customer_id, SUM(amount) AS total_sales
+FROM sales
+GROUP BY customer_id;
+
+-- Querying runs the SELECT each time
+SELECT * FROM sales_view;
+
+
+-- MATERIALSED VIEW
+-- Creates a materialized view
+CREATE OR REPLACE MATERIALIZED VIEW sales_mv AS
+SELECT customer_id, SUM(amount) AS total_sales
+FROM sales
+GROUP BY customer_id;
+
+-- Querying uses the stored results (faster)
+SELECT * FROM sales_mv;
